@@ -137,3 +137,12 @@ Customers can also pay later from My orders ("Pay now with Paystack").
 
 ## Update 2026-12-07: running on Spark (free) first
 Blaze upgrade failed (Google billing error OR_BACR2_59). App now runs without Functions/Storage behind `kHasFunctions=false`: roles from `staff` docs, first-admin bootstrap via rules, Cloudinary photos, client-side order code, stock on rider assignment, dashboard computed in admin, price check on board, pay on delivery only. Switch to Blaze later without rewriting.
+
+## Update 2026-12-07 (later): admin + app polish
+- Admin web is mobile-first: bottom bar (Dashboard, Orders, Products, Categories, More) on phones, rail on desktop.
+- All admin pages built: Categories (reorder/hide/icon), Suppliers (saved + from products), Customers (from orders),
+  Orders (status tabs, assign rider, call), Promotions (banner slides with link), Staff (invite by email / add by UID),
+  Settings (store, delivery fees, Cloudinary, starter data, Import starter products).
+- Starter products live in `app/assets/starter_products.json`; photos in `app/web/products/` (served at /products/<file>).
+- App queries need no composite indexes (sorting on device).
+- Rules: managers can read `staff`; new `staffInvites/{email}` collection (manager/rider invites only).

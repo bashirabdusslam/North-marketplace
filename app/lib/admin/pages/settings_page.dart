@@ -5,40 +5,76 @@ import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import '../../shared/models/store_settings.dart';
 import '../../shared/config.dart';
+import '../../shared/money.dart';
 import '../../shared/services/repo.dart';
+import '../../shared/theme/app_theme.dart';
+import '../widgets.dart';
 
-/// Admin > Settings: store info + Payments (Paystack keys).
+/// Admin › Settings: store info, delivery fees, photos, setup tools, payments.
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
   @override
   State<SettingsPage> createState() => _S();
 }
 
+class _FeeRow {
+  final area = TextEditingController(), fee = TextEditingController();
+  _FeeRow([String a = '', int? f]) { area.text = a; fee.text = f == null ? '' : '$f'; }
+}
+
 class _S extends State<SettingsPage> {
   final storeName = TextEditingController(), whatsapp = TextEditingController();
-  final cloudName = TextEditingController(), preset = TextEditingController(), fees = TextEditingController();
+  final cloudName = TextEditingController(), preset = TextEditingController();
   final secretKey = TextEditingController(), publicKey = TextEditingController();
-  bool payOnDelivery = true, loaded = false, saving = false, hideSecret = true;
+  List<_FeeRow> fees = [];
+  bool payOnDelivery = true, loaded = false, saving = false, hideSecret = true, importing = false, seeding = false;
   final _doc = FirebaseFirestore.instance.doc('settings/store');
-  final _fn = FirebaseFunctions.instanceFor(region: 'europe-west1');
+  FirebaseFunctions get _fn => FirebaseFunctions.instanceFor(region: 'europe-west1');
 
   String get webhookUrl =>
       'https://europe-west1-${Firebase.app().options.projectId}.cloudfunctions.net/paystackWebhook';
 
-  void _toast(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+  void _fill(Map<String, dynamic>? raw) {
+    final st = StoreSettings.fromMap(raw);
+    storeName.text = st.storeName; whatsapp.text = st.whatsappNumber; payOnDelivery = st.payOnDelivery;
+    cloudName.text = st.cloudinaryCloudName; preset.text = st.cloudinaryPreset;
+    fees = [for (final e in st.deliveryFees.entries) _FeeRow(e.key, e.value)];
+  }
 
   Future<void> _saveStore() async {
     final feeMap = <String, int>{};
-    for (final line in fees.text.split('\n')) {
-      final parts = line.split(':');
-      if (parts.length == 2 && int.tryParse(parts[1].trim()) != null && parts[0].trim().isNotEmpty) {
-        feeMap[parts[0].trim()] = int.parse(parts[1].trim());
-      }
+    for (final r in fees) {
+      if (r.area.text.trim().isNotEmpty) feeMap[r.area.text.trim()] = parseNaira(r.fee.text);
     }
-    await _doc.set({'storeName': storeName.text.trim(), 'whatsappNumber': whatsapp.text.trim(),
-        'payOnDelivery': payOnDelivery, 'deliveryFees': feeMap,
-        'cloudinaryCloudName': cloudName.text.trim(), 'cloudinaryPreset': preset.text.trim()}, SetOptions(merge: true));
-    _toast('Store settings saved');
+    setState(() => saving = true);
+    try {
+      await _doc.set({'storeName': storeName.text.trim(), 'whatsappNumber': whatsapp.text.trim(),
+          'payOnDelivery': payOnDelivery, 'deliveryFees': feeMap, 'currency': 'NGN',
+          'cloudinaryCloudName': cloudName.text.trim(), 'cloudinaryPreset': preset.text.trim()}, SetOptions(merge: true));
+      // Firestore merge keeps removed map keys; replace the fee map exactly.
+      await _doc.update({'deliveryFees': feeMap});
+      if (mounted) toast(context, 'Settings saved');
+    } catch (e) {
+      if (mounted) toast(context, 'Could not save: $e');
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  Future<void> _import() async {
+    setState(() => importing = true);
+    try {
+      final r = await RepoAccess.repo.importStarterProducts();
+      if (!mounted) return;
+      toast(context, r.products == 0 && r.skipped == 0
+          ? 'The starter product list is empty.'
+          : 'Added ${r.products} product(s) and ${r.categories} new categor${r.categories == 1 ? 'y' : 'ies'}. '
+            '${r.skipped} already existed and were skipped.');
+    } catch (e) {
+      if (mounted) toast(context, 'Import failed: $e');
+    } finally {
+      if (mounted) setState(() => importing = false);
+    }
   }
 
   Future<void> _savePaystack() async {
@@ -47,114 +83,105 @@ class _S extends State<SettingsPage> {
       await _fn.httpsCallable('savePaystackKeys').call({
         'secretKey': secretKey.text.trim(), 'publicKey': publicKey.text.trim(), 'enabled': true});
       secretKey.clear();
-      _toast('Paystack connected');
+      if (mounted) toast(context, 'Paystack connected');
     } on FirebaseFunctionsException catch (e) {
-      _toast(e.message ?? 'Could not save key');
+      if (mounted) toast(context, e.message ?? 'Could not save key');
     } finally {
       if (mounted) setState(() => saving = false);
     }
   }
 
-  Future<void> _toggle(bool v) async {
-    try { await _fn.httpsCallable('savePaystackKeys').call({'enabled': v}); }
-    on FirebaseFunctionsException catch (e) { _toast(e.message ?? 'Error'); }
-  }
-
   @override
-  Widget build(BuildContext context) => StreamBuilder(
+  Widget build(BuildContext context) => StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
         stream: _doc.snapshots(),
         builder: (_, snap) {
+          if (snap.hasData && !loaded) { loaded = true; _fill(snap.data!.data()); }
           final st = StoreSettings.fromMap(snap.data?.data());
-          if (snap.hasData && !loaded) {
-            loaded = true;
-            storeName.text = st.storeName; whatsapp.text = st.whatsappNumber; payOnDelivery = st.payOnDelivery;
-            final raw = snap.data?.data() ?? {};
-            cloudName.text = (raw['cloudinaryCloudName'] ?? '') as String;
-            preset.text = (raw['cloudinaryPreset'] ?? '') as String;
-            fees.text = st.deliveryFees.entries.map((e) => '${e.key}: ${e.value}').join('\n');
-          }
-          final connected = st.paystackKeyLast4.isNotEmpty;
-          return ListView(padding: const EdgeInsets.all(24), children: [
-            Text('Settings', style: Theme.of(context).textTheme.headlineSmall),
-            const SizedBox(height: 16),
-            _card('Store', [
+          return AdminPage(children: [
+            SectionCard(title: 'Store', children: [
               TextField(controller: storeName, decoration: const InputDecoration(labelText: 'Store name')),
-              const SizedBox(height: 12),
-              TextField(controller: whatsapp, decoration: const InputDecoration(labelText: 'WhatsApp number, e.g. 2348031234567')),
-              const SizedBox(height: 12),
-              TextField(controller: fees, maxLines: 7, decoration: const InputDecoration(
-                  labelText: 'Delivery fee per area (one per line, Area: Naira)', hintText: 'Fagge: 1000\nGwale: 1000')),
-              const SizedBox(height: 12),
-              TextField(controller: cloudName, decoration: const InputDecoration(labelText: 'Cloudinary cloud name (for product photos)')),
-              const SizedBox(height: 12),
-              TextField(controller: preset, decoration: const InputDecoration(labelText: 'Cloudinary unsigned upload preset')),
-              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Allow pay on delivery'),
+              gap,
+              TextField(controller: whatsapp, keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(labelText: 'WhatsApp number', hintText: '2348031234567')),
+              SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Pay on delivery'),
+                  subtitle: const Text('Cash or transfer to the rider'),
                   value: payOnDelivery, onChanged: (v) => setState(() => payOnDelivery = v)),
-              Align(alignment: Alignment.centerRight,
-                  child: FilledButton(onPressed: _saveStore, child: const Text('Save store settings'))),
             ]),
-            const SizedBox(height: 16),
-            _card('First-time setup', [
-              const Text('Adds the starter categories (Sewing Materials, Kitchen & Home…) and example delivery fees. Safe to run again.'),
-              const SizedBox(height: 10),
-              Align(alignment: Alignment.centerRight, child: OutlinedButton(
-                  onPressed: () async { await RepoAccess.repo.seedStarterData(); loaded = false; _toast('Starter data added'); },
-                  child: const Text('Add starter data'))),
+            gap,
+            SectionCard(title: 'Delivery fee per area', subtitle: 'Customers pick their area at checkout', children: [
+              for (final r in fees) Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(children: [
+                  Expanded(flex: 3, child: TextField(controller: r.area, textCapitalization: TextCapitalization.words,
+                      decoration: const InputDecoration(labelText: 'Area'))),
+                  const SizedBox(width: 8),
+                  Expanded(flex: 2, child: TextField(controller: r.fee, keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'Fee ₦'))),
+                  IconButton(icon: const Icon(Icons.remove_circle_outline, color: AppColors.danger),
+                      onPressed: () => setState(() => fees.remove(r))),
+                ]),
+              ),
+              Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+                  onPressed: () => setState(() => fees.add(_FeeRow())), icon: const Icon(Icons.add), label: const Text('Add area'))),
             ]),
-            const SizedBox(height: 16),
-            if (!kHasFunctions) _card('Payments: Paystack', [
-              const Text('Online payment needs the Firebase Blaze plan. Right now customers pay on delivery (cash or transfer). '
-                  'When Blaze is on, this section lets you enter your Paystack keys.'),
-            ]) else _card('Payments: Paystack', [
-              Row(children: [
-                Icon(connected ? Icons.check_circle : Icons.error_outline,
-                    color: connected ? Colors.green : Colors.orange),
-                const SizedBox(width: 8),
-                Expanded(child: Text(connected
-                    ? 'Connected (${st.paystackMode.toUpperCase()} key ending ${st.paystackKeyLast4})'
-                    : 'Not connected yet')),
-                if (connected) Switch(value: st.paystackEnabled, onChanged: _toggle),
-              ]),
-              if (connected) Text(st.paystackEnabled ? 'Customers can pay online at checkout.' : 'Online payment is turned off.',
-                  style: const TextStyle(color: Colors.grey)),
+            gap,
+            SectionCard(title: 'Product photos (Cloudinary)', subtitle: 'Free photo hosting for the upload button', children: [
+              TextField(controller: cloudName, decoration: const InputDecoration(labelText: 'Cloud name')),
+              gap,
+              TextField(controller: preset, decoration: const InputDecoration(labelText: 'Unsigned upload preset')),
+              const SizedBox(height: 6),
+              const Text('Cloudinary › Settings › Upload › Upload presets › Add, Signing mode: Unsigned.',
+                  style: TextStyle(color: AppColors.muted, fontSize: 12.5)),
+            ]),
+            gap,
+            FilledButton.icon(onPressed: saving ? null : _saveStore, icon: const Icon(Icons.save_outlined),
+                label: Text(saving ? 'Saving…' : 'Save settings')),
+            const SizedBox(height: 20),
+            SectionCard(title: 'Setup tools', children: [
+              const Text('Add starter data: the starter categories (Sewing Materials, Kitchen & Home…) and example delivery fees. '
+                  'Existing categories and fees are kept.'),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                  icon: seeding ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.auto_fix_high),
+                  onPressed: seeding ? null : () async {
+                    setState(() => seeding = true);
+                    try { await RepoAccess.repo.seedStarterData(); loaded = false; if (context.mounted) toast(context, 'Starter data added'); }
+                    catch (e) { if (context.mounted) toast(context, 'Failed: $e'); }
+                    finally { if (mounted) setState(() => seeding = false); }
+                  },
+                  label: const Text('Add starter data')),
               const Divider(height: 28),
-              TextField(controller: publicKey, onChanged: (_) => setState(() {}), decoration: const InputDecoration(
-                  labelText: 'Public key (pk_live_… or pk_test_…)')),
-              const SizedBox(height: 12),
-              TextField(controller: secretKey, obscureText: hideSecret, onChanged: (_) => setState(() {}), autocorrect: false, enableSuggestions: false,
-                  decoration: InputDecoration(
-                    labelText: connected ? 'New secret key (leave empty to keep current)' : 'Secret key (sk_live_… or sk_test_…)',
+              const Text('Import starter products: adds the products packed with the app (with photos), '
+                  'creating missing categories. Products whose name already exists are skipped, so it is safe to tap again.'),
+              const SizedBox(height: 8),
+              FilledButton.tonalIcon(
+                  icon: importing ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.download),
+                  onPressed: importing ? null : _import,
+                  label: const Text('Import starter products')),
+            ]),
+            gap,
+            if (!kHasFunctions) const SectionCard(title: 'Online payment (Paystack)', children: [
+              Text('Online payment needs the Firebase Blaze plan. Right now customers pay on delivery (cash or transfer).',
+                  style: TextStyle(color: AppColors.muted)),
+            ]) else SectionCard(title: 'Online payment (Paystack)', children: [
+              Text(st.paystackKeyLast4.isNotEmpty
+                  ? 'Connected (${st.paystackMode.toUpperCase()} key ending ${st.paystackKeyLast4})' : 'Not connected yet'),
+              gap,
+              TextField(controller: publicKey, decoration: const InputDecoration(labelText: 'Public key (pk_…)')),
+              gap,
+              TextField(controller: secretKey, obscureText: hideSecret, autocorrect: false, enableSuggestions: false,
+                  decoration: InputDecoration(labelText: 'Secret key (sk_…)',
                     suffixIcon: IconButton(icon: Icon(hideSecret ? Icons.visibility : Icons.visibility_off),
                         onPressed: () => setState(() => hideSecret = !hideSecret)))),
-              const SizedBox(height: 6),
-              const Text('Find these in Paystack dashboard › Settings › API Keys & Webhooks. '
-                  'The secret key is checked with Paystack, stored safely on the server, and never shown again.',
-                  style: TextStyle(color: Colors.grey, fontSize: 12)),
-              const SizedBox(height: 12),
-              Align(alignment: Alignment.centerRight, child: FilledButton(
-                  onPressed: saving || secretKey.text.isEmpty && publicKey.text.isEmpty ? null : _savePaystack,
-                  child: saving ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Text('Save Paystack keys'))),
-              const Divider(height: 28),
-              const Text('Webhook URL: paste this in Paystack › Settings › API Keys & Webhooks › Live Webhook URL',
-                  style: TextStyle(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 6),
+              gap,
+              FilledButton(onPressed: saving ? null : _savePaystack, child: const Text('Save Paystack keys')),
+              gap,
               Row(children: [
-                Expanded(child: SelectableText(webhookUrl, style: const TextStyle(fontFamily: 'monospace'))),
-                IconButton(icon: const Icon(Icons.copy), onPressed: () {
-                  Clipboard.setData(ClipboardData(text: webhookUrl)); _toast('Copied');
-                }),
+                Expanded(child: SelectableText('Webhook: $webhookUrl', style: const TextStyle(fontSize: 12))),
+                IconButton(icon: const Icon(Icons.copy), onPressed: () { Clipboard.setData(ClipboardData(text: webhookUrl)); toast(context, 'Copied'); }),
               ]),
             ]),
           ]);
         },
       );
-
-  Widget _card(String title, List<Widget> children) => Card(child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 14), ...children,
-        ]),
-      ));
 }

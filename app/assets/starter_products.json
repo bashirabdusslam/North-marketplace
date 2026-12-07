@@ -1,0 +1,127 @@
+[
+  {
+    "name": "Spice Rack Set (8 jars)",
+    "categoryName": "Kitchen & Home",
+    "description": "Colourful 8-jar spice organiser with spoons. Blue, green or orange.",
+    "price": 6500,
+    "stock": 10,
+    "imageUrls": [
+      "/products/spice-rack-set.jpg"
+    ],
+    "featured": false
+  },
+  {
+    "name": "KoKo Vacuum Flask 1.8L",
+    "categoryName": "Kitchen & Home",
+    "description": "Keeps tea and water hot for hours. Comes with cup.",
+    "price": 8000,
+    "stock": 10,
+    "imageUrls": [
+      "/products/koko-vacuum-flask.jpg"
+    ],
+    "featured": false
+  },
+  {
+    "name": "Saturn Marble Food Warmer (2 pcs)",
+    "categoryName": "Kitchen & Home",
+    "description": "Marble-design insulated food warmers with gold handles, 1200ml + 2400ml, with serving spoon.",
+    "price": 28000,
+    "stock": 10,
+    "imageUrls": [
+      "/products/saturn-marble-food-warmer.jpg"
+    ],
+    "featured": true
+  },
+  {
+    "name": "IB-NAS Na-Asali Food Warmer (2 pcs)",
+    "categoryName": "Kitchen & Home",
+    "description": "Green and gold insulated food warmers, 1600ml + 2400ml.",
+    "price": 25000,
+    "stock": 10,
+    "imageUrls": [
+      "/products/ibnas-na-asali-food-warmer.jpg"
+    ],
+    "featured": true
+  },
+  {
+    "name": "Nova Sweet Cream Food Warmer (2 pcs)",
+    "categoryName": "Kitchen & Home",
+    "description": "Cream insulated food warmers with gold knob, 1600ml + 2400ml.",
+    "price": 22000,
+    "stock": 10,
+    "imageUrls": [
+      "/products/nova-sweet-cream-food-warmer.jpg"
+    ],
+    "featured": false
+  },
+  {
+    "name": "Divine 32-Piece Dinner Set",
+    "categoryName": "Kitchen & Home",
+    "description": "Complete 32-piece set: food warmers, flasks, jug, cups and plates.",
+    "price": 85000,
+    "stock": 10,
+    "imageUrls": [
+      "/products/divine-32pcs-dinner-set.jpg"
+    ],
+    "featured": true
+  },
+  {
+    "name": "Bardefu 10-in-1 Blender",
+    "categoryName": "Kitchen & Home",
+    "description": "Multi-purpose blender and juicer with 10 attachments: blender jug, food processor, grinder, dry mill, citrus juicer, dough kneader, egg whisk, chopper, slicer, shredder.",
+    "price": 75000,
+    "stock": 10,
+    "imageUrls": [
+      "/products/bardefu-10in1-blender.jpg"
+    ],
+    "featured": true
+  },
+  {
+    "name": "MIXFF 7-Piece Coffee Pot Set",
+    "categoryName": "Kitchen & Home",
+    "description": "2 vacuum flasks, tray, 2 sugar bowls and 2 spoons with gold finish. Cream or grey.",
+    "price": 45000,
+    "stock": 10,
+    "imageUrls": [
+      "/products/mixff-coffee-pot-set-cream.jpg",
+      "/products/mixff-coffee-pot-set-grey.jpg",
+      "/products/mixff-coffee-pot-set-box.jpg"
+    ],
+    "featured": true
+  },
+  {
+    "name": "Feenik Vacuum Flask 1.0L",
+    "categoryName": "Kitchen & Home",
+    "description": "Fluted vacuum jug with gold lid. Black, white or grey.",
+    "price": 15000,
+    "stock": 10,
+    "imageUrls": [
+      "/products/feenik-vacuum-flask-black.jpg",
+      "/products/feenik-vacuum-flask-colours.jpg"
+    ],
+    "featured": false
+  },
+  {
+    "name": "Diamond Food Warmer Set (3 pcs)",
+    "categoryName": "Kitchen & Home",
+    "description": "Three insulated food warmers in cream and wood design, with bread basket.",
+    "price": 30000,
+    "stock": 10,
+    "imageUrls": [
+      "/products/diamond-food-warmer-3pcs.jpg"
+    ],
+    "featured": false
+  },
+  {
+    "name": "Fluted Food Warmer (2 pcs)",
+    "categoryName": "Kitchen & Home",
+    "description": "Fluted insulated food warmers with gold handles. Pink or blue.",
+    "price": 35000,
+    "stock": 10,
+    "imageUrls": [
+      "/products/fluted-food-warmer-pink.jpg",
+      "/products/fluted-food-warmer-blue.jpg"
+    ],
+    "featured": false
+  }
+]

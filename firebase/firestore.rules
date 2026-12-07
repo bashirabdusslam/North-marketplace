@@ -66,7 +66,8 @@ service cloud.firestore {
 
     // ---------- staff ----------
     match /staff/{uid} {
-      allow read: if (signedIn() && request.auth.uid == uid) || isAdmin();
+      // Managers may read staff so they can pick a rider on the orders board.
+      allow read: if (signedIn() && request.auth.uid == uid) || isManager();
       allow update: if signedIn() && request.auth.uid == uid && onlyChanges(['fcmTokens']);
       allow create, delete: if isAdmin();
       allow update: if isAdmin();
@@ -75,6 +76,17 @@ service cloud.firestore {
         && !exists(/databases/$(database)/documents/settings/admin)
         && getAfter(/databases/$(database)/documents/settings/admin).data.uid == request.auth.uid
         && uid == request.auth.uid;
+      // Invited by email in Admin › Staff: the invitee creates their own staff doc with the invited role.
+      allow create: if signedIn() && uid == request.auth.uid
+        && request.auth.token.email != null
+        && exists(/databases/$(database)/documents/staffInvites/$(request.auth.token.email.lower()))
+        && request.resource.data.role == get(/databases/$(database)/documents/staffInvites/$(request.auth.token.email.lower())).data.role
+        && request.resource.data.role in ['manager', 'rider'] // admins: add by UID only
+        && request.resource.data.active == true;
+    }
+    match /staffInvites/{email} {
+      allow read, write: if isAdmin();
+      allow read, delete: if signedIn() && request.auth.token.email != null && request.auth.token.email.lower() == email;
     }
 
     // ---------- orders ----------

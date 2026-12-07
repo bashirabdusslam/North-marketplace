@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../money.dart';
 
 enum OrderStatus { newOrder, pickedUp, outForDelivery, deliveredPaid, cancelled }
 
@@ -8,7 +9,7 @@ extension OrderStatusX on OrderStatus {
         OrderStatus.outForDelivery: 'out_for_delivery', OrderStatus.deliveredPaid: 'delivered_paid',
         OrderStatus.cancelled: 'cancelled'}[this]!;
   String get label => const {
-        OrderStatus.newOrder: 'New', OrderStatus.pickedUp: 'Picked up from shop',
+        OrderStatus.newOrder: 'New', OrderStatus.pickedUp: 'Picked up',
         OrderStatus.outForDelivery: 'Out for delivery', OrderStatus.deliveredPaid: 'Delivered & paid',
         OrderStatus.cancelled: 'Cancelled'}[this]!;
   OrderStatus? get next => switch (this) {
@@ -26,8 +27,8 @@ class OrderItem {
   OrderItem({required this.productId, required this.name, this.image = '', required this.price, required this.qty});
   int get lineTotal => price * qty;
   factory OrderItem.fromMap(Map<String, dynamic> m) => OrderItem(
-      productId: m['productId'], name: m['name'] ?? '', image: m['image'] ?? '',
-      price: (m['price'] ?? 0) as int, qty: (m['qty'] ?? 1) as int);
+      productId: (m['productId'] ?? '').toString(), name: m['name'] ?? '', image: m['image'] ?? '',
+      price: asInt(m['price']), qty: asInt(m['qty'], 1));
   Map<String, dynamic> toMap() => {'productId': productId, 'name': name, 'image': image, 'price': price, 'qty': qty};
 }
 
@@ -56,14 +57,14 @@ class ShopOrder {
       this.paymentStatus = 'unpaid', this.priceVerified = false});
 
   factory ShopOrder.fromDoc(DocumentSnapshot<Map<String, dynamic>> d) {
-    final m = d.data()!;
+    final m = d.data() ?? {};
     return ShopOrder(
-      id: d.id, customerId: m['customerId'], customerName: m['customerName'] ?? '', phone: m['phone'] ?? '',
+      id: d.id, customerId: (m['customerId'] ?? '').toString(), customerName: m['customerName'] ?? '', phone: m['phone'] ?? '',
       area: m['area'] ?? '', address: m['address'] ?? '', landmark: m['landmark'] ?? '',
-      paymentMethod: m['paymentMethod'] ?? 'cash', orderNo: m['orderNo'] as int?, orderCode: m['orderCode'] ?? '', stockApplied: m['stockApplied'] ?? false,
+      paymentMethod: m['paymentMethod'] ?? 'cash', orderNo: m['orderNo'] == null ? null : asInt(m['orderNo']), orderCode: m['orderCode'] ?? '', stockApplied: m['stockApplied'] ?? false,
       items: (m['items'] as List? ?? []).map((e) => OrderItem.fromMap(Map<String, dynamic>.from(e))).toList(),
-      subtotal: (m['subtotal'] ?? 0) as int, deliveryFee: (m['deliveryFee'] ?? 0) as int,
-      total: (m['total'] ?? 0) as int, status: OrderStatusX.parse(m['status'] ?? 'new'),
+      subtotal: asInt(m['subtotal']), deliveryFee: asInt(m['deliveryFee']),
+      total: asInt(m['total']), status: OrderStatusX.parse(m['status'] ?? 'new'),
       riderId: m['riderId'], riderName: m['riderName'], createdAt: (m['createdAt'] as Timestamp?)?.toDate(),
       paymentStatus: m['paymentStatus'] ?? 'unpaid', priceVerified: m['priceVerified'] ?? false,
     );

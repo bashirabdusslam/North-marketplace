@@ -18,14 +18,19 @@ class AdminApp extends ConsumerWidget {
   const AdminApp({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final user = ref.watch(authStateProvider).value;
-    final role = ref.watch(roleProvider).value;
+    final authState = ref.watch(authStateProvider);
+    final user = authState.value;
+    final roleAsync = ref.watch(roleProvider);
+    final role = roleAsync.value;
     final isStaff = user != null && !user.isAnonymous && (role == 'admin' || role == 'manager');
+    final loading = authState.isLoading || (user != null && roleAsync.isLoading);
     return MaterialApp(
       title: 'North Marketplace Admin',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
-      home: isStaff ? AdminShell(role: role!) : const AdminLoginPage(),
+      home: loading
+          ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+          : isStaff ? AdminShell(key: ValueKey('${user.uid}-$role'), role: role!) : const AdminLoginPage(),
     );
   }
 }
