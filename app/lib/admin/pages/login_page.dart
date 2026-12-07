@@ -1,4 +1,5 @@
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../../shared/services/auth.dart';
 import '../../shared/config.dart';
@@ -24,9 +25,26 @@ class _S extends State<AdminLoginPage> {
           const SizedBox(height: 20),
           FilledButton(onPressed: () async {
             try { await staffSignIn(email.text.trim(), pass.text); }
-            catch (_) { setState(() => msg = 'Sign in failed'); }
+            on FirebaseAuthException catch (e) {
+              final c = e.code;
+              setState(() => msg = (c == 'user-not-found' || c == 'invalid-credential' || c == 'invalid-login-credentials')
+                  ? 'Wrong email or password, or no account yet. Tap "Create account" below.'
+                  : 'Sign in failed ($c)');
+            } catch (e) { setState(() => msg = 'Sign in failed ($e)'); }
             if (auth.currentUser != null) setState(() => msg = 'Signed in. If you are not staff yet, ask the admin.');
           }, child: const Text('Sign in')),
+          const SizedBox(height: 8),
+          OutlinedButton(onPressed: () async {
+            if (pass.text.length < 6) { setState(() => msg = 'Password must be at least 6 characters.'); return; }
+            try {
+              await auth.createUserWithEmailAndPassword(email: email.text.trim(), password: pass.text);
+              setState(() => msg = 'Account created and signed in. Now tap "First-time setup: make me admin".');
+            } on FirebaseAuthException catch (e) {
+              setState(() => msg = e.code == 'email-already-in-use'
+                  ? 'This email already has an account. Check the password and tap Sign in.'
+                  : 'Could not create account (${e.code})');
+            }
+          }, child: const Text('Create account')),
           const SizedBox(height: 8),
           // Shown for first-time setup only. The function refuses once an admin exists.
           TextButton(onPressed: () async {
