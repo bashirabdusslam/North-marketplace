@@ -1,4 +1,4 @@
-name: Build debug APK
+name: Build APK
 on:
   push:
     branches: [main]
@@ -22,15 +22,13 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter build apk --debug -t lib/main.dart
-      - uses: actions/upload-artifact@v4
-        with:
-          name: north-marketplace-debug-apk
-          path: app/build/app/outputs/flutter-apk/app-debug.apk
-      - run: cp build/app/outputs/flutter-apk/app-debug.apk north-marketplace-debug.apk
+      - run: flutter build apk --release -t lib/main.dart --build-number=${{ github.run_number }} --build-name=1.0.${{ github.run_number }}
+      - run: cp build/app/outputs/flutter-apk/app-release.apk north-marketplace.apk
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: debug-${{ github.run_number }}
-          name: Debug APK ${{ github.run_number }}
-          prerelease: true
-          files: app/north-marketplace-debug.apk
+          tag_name: app-${{ github.run_number }}
+          name: North Marketplace 1.0.${{ github.run_number }}
+          body: Version 1.0.${{ github.run_number }} (build ${{ github.run_number }})
+          prerelease: false
+          make_latest: true
+          files: app/north-marketplace.apk
