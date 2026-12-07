@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "618543243089",
+    "project_id": "north-marketplace-31c5e",
+    "storage_bucket": "north-marketplace-31c5e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:618543243089:android:4ad2a69db74e5709c8bd70",
+        "android_client_info": {
+          "package_name": "com.northmarketplace.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyABzpP6yDaoo5IkgQgLBkxTmYw6wc1qiMU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

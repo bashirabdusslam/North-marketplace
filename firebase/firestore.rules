@@ -1,0 +1,121 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+    function signedIn() { return request.auth != null; }
+    // Role: custom claim (Blaze + Functions) or staff/{uid}.role (Spark, no Functions).
+    function staffDoc() { return /databases/$(database)/documents/staff/$(request.auth.uid); }
+    function role() {
+      return !signedIn() ? 'customer'
+        : request.auth.token.get('role', null) != null ? request.auth.token.role
+        : (exists(staffDoc()) && get(staffDoc()).data.active == true) ? get(staffDoc()).data.role
+        : 'customer';
+    }
+    function isAdmin() { return role() == 'admin'; }
+    function isManager() { return role() == 'manager' || isAdmin(); }
+    function isRider() { return role() == 'rider'; }
+    function isStaff() { return isManager() || isRider(); }
+    function onlyChanges(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+
+    // ---------- public catalog ----------
+    match /categories/{id} {
+      allow read: if resource.data.hidden == false || isStaff();
+      allow write: if isAdmin();
+    }
+    match /products/{id} {
+      allow read: if resource.data.hidden == false || isStaff();
+      allow create, delete: if isAdmin();
+      allow update: if isManager();
+    }
+    match /promotions/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    // First-admin bootstrap (Spark): only while settings/admin does not exist,
+    // written in the same batch as staff/{uid} with role admin.
+    match /settings/admin {
+      allow read: if isAdmin();
+      allow create: if signedIn() && request.auth.token.firebase.sign_in_provider == 'password'
+        && request.resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/staff/$(request.auth.uid)).data.role == 'admin';
+      allow update, delete: if false;
+    }
+    match /settings/{id} {
+      allow read: if id != 'admin';
+      allow write: if isAdmin() && id != 'admin'
+        && !request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys()
+             .hasAny(['paystackMode', 'paystackKeyLast4', 'paystackPublicKey', 'paystackEnabled']);
+    }
+
+    // ---------- admin-only business secrets ----------
+    match /productPrivate/{id} { allow read, write: if isAdmin(); }
+    match /suppliers/{id}      { allow read, write: if isAdmin(); }
+    match /orderPrivate/{id}   { allow read: if isAdmin(); allow write: if false; } // Functions only
+    match /secrets/{id}        { allow read, write: if false; } // Paystack key: Cloud Functions only
+    match /stats/{id}          { allow read: if isAdmin(); allow write: if false; } // Functions only
+    match /notifications/{id}  { allow read: if isAdmin(); allow write: if false; } // Functions only
+
+    // ---------- customers ----------
+    match /customers/{uid} {
+      allow read: if (signedIn() && request.auth.uid == uid) || isManager();
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && !request.resource.data.keys().hasAny(['orderCount']);
+      allow delete: if isAdmin();
+    }
+
+    // ---------- staff ----------
+    match /staff/{uid} {
+      allow read: if (signedIn() && request.auth.uid == uid) || isAdmin();
+      allow update: if signedIn() && request.auth.uid == uid && onlyChanges(['fcmTokens']);
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin();
+      allow create: if signedIn() && request.auth.token.firebase.sign_in_provider == 'password'
+        && request.resource.data.role == 'admin'
+        && !exists(/databases/$(database)/documents/settings/admin)
+        && getAfter(/databases/$(database)/documents/settings/admin).data.uid == request.auth.uid
+        && uid == request.auth.uid;
+    }
+
+    // ---------- orders ----------
+    match /orders/{orderId} {
+      allow read: if isManager()
+        || (signedIn() && resource.data.customerId == request.auth.uid)
+        || (isRider() && resource.data.riderId == request.auth.uid);
+
+      // Customer places an order for themselves. Prices: re-checked by onOrderCreate (Blaze) or shown on the admin board (Spark).
+      allow create: if signedIn()
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.status == 'new'
+        && request.resource.data.items is list
+        && request.resource.data.items.size() > 0
+        && request.resource.data.items.size() <= 50
+        && !request.resource.data.keys().hasAny(['riderId', 'riderName', 'priceVerified', 'paymentStatus', 'paidAt', 'paidAmount', 'paystackReference', 'stockApplied', 'orderNo']);
+
+      // Managers/admins can change anything except who the customer is.
+      allow update: if isManager()
+        && request.resource.data.customerId == resource.data.customerId
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['paymentStatus', 'paidAmount', 'paystackReference'])
+            || isAdmin()); // only admin can manually mark online payment
+
+      // Rider can only move their own order forward.
+      allow update: if isRider()
+        && resource.data.riderId == request.auth.uid
+        && onlyChanges(['status', 'statusHistory', 'updatedAt'])
+        && (
+          (resource.data.status == 'new' && request.resource.data.status == 'picked_up') ||
+          (resource.data.status == 'picked_up' && request.resource.data.status == 'out_for_delivery') ||
+          (resource.data.status == 'out_for_delivery' && request.resource.data.status == 'delivered_paid')
+        );
+
+      // Customer may cancel only while still new.
+      allow update: if signedIn()
+        && resource.data.customerId == request.auth.uid
+        && resource.data.status == 'new'
+        && request.resource.data.status == 'cancelled'
+        && onlyChanges(['status', 'statusHistory', 'updatedAt']);
+
+      allow delete: if isAdmin();
+    }
+  }
+}
